@@ -1,24 +1,6 @@
 # Guia da apresentação do projeto Guardião Verde
 
-Este arquivo reúne o que você deve dizer e mostrar na apresentação, com foco no fluxo de denúncias, mas mantendo uma visão geral do sistema.
-
----
-
-## 1. Objetivo da apresentação
-
-A apresentação deve responder, de forma clara e objetiva:
-
-- qual problema o projeto resolve;
-- como a solução funciona;
-- quais tecnologias foram usadas;
-- quais funcionalidades principais existem;
-- como o fluxo de denúncia funciona na prática.
-
-O foco principal deve estar no fluxo de denúncia, porque ele é o coração do sistema e mostra a utilidade real do software.
-
----
-
-## 2. Problema que o sistema resolve
+## 1. Problema que o sistema resolve
 
 Você pode começar dizendo algo assim:
 
@@ -35,7 +17,7 @@ Pontos que podem ser mencionados:
 
 ---
 
-## 3. Solução proposta
+## 2. Solução proposta
 
 Diga de forma geral que o projeto é uma plataforma web com duas partes principais:
 
@@ -55,14 +37,6 @@ A solução permite:
 ---
 
 ## 4. Diagrama de Casos de Uso (o que mostrar e explicar)
-
-Se houver tempo, mostre um diagrama de casos de uso em slide ou em papel. O importante é deixar claro quem são os atores e o que cada um faz.
-
-### Atores principais
-
-- Usuário comum
-- Administrador
-- Sistema/Backend
 
 ### Casos de uso principais
 
@@ -90,10 +64,6 @@ Se houver tempo, mostre um diagrama de casos de uso em slide ou em papel. O impo
 - persistir dados no banco;
 - registrar histórico de cada alteração;
 - disparar e-mail de atualização para o usuário.
-
-### Frase útil para apresentação
-
-> O sistema foi pensado para conectar três papéis principais: o usuário que denuncia, o administrador que gerencia e o backend que valida, salva e acompanha o processo.
 
 ---
 
