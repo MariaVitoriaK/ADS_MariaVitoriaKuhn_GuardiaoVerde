@@ -1,3 +1,4 @@
+// Painel administrativo para consultar, bloquear e remover usuários.
 import { useEffect, useMemo, useState } from 'react';
 import {
     Alert,
@@ -42,12 +43,14 @@ interface Usuario {
 }
 
 const normalizarStatus = (status?: string): 'ativo' | 'inativo' | 'banido' => {
+    // Converte respostas inesperadas em um dos status conhecidos pela interface.
     if (status === 'banido') return 'banido';
     if (status === 'inativo') return 'inativo';
     return 'ativo';
 };
 
 export default function AdminPanel() {
+    // Gerencia usuários: pesquisa, filtros, bloqueios, criação e exclusão administrativa.
     const navigate = useNavigate();
     const { isAdminPrincipal } = useContext(AuthContext);
     const [usuarios, setUsuarios] = useState<Usuario[]>([]);
@@ -60,6 +63,7 @@ export default function AdminPanel() {
     const [novoAdmin, setNovoAdmin] = useState({ nome: 'Paulo Oliveira', username: '', email: '', senha: '' });
 
     const usuariosFiltrados = useMemo(() => {
+        // Aplica simultaneamente o texto pesquisado e o filtro de tipo de conta.
         const termo = pesquisa.trim().toLowerCase();
 
         return usuarios.filter((usuario) => {
@@ -72,6 +76,7 @@ export default function AdminPanel() {
 
     useEffect(() => {
         const carregarUsuarios = async () => {
+            // Consulta todas as contas e normaliza dados de bloqueio para a tabela.
             try {
                 const { data } = await getUsers();
                 setUsuarios(data.map((usuario: any) => ({
@@ -101,6 +106,7 @@ export default function AdminPanel() {
         novoStatus: 'ativo' | 'inativo' | 'banido',
         duracao?: BloqueioDuracao,
     ) => {
+        // Envia a mudança de status ao backend e atualiza a linha correspondente no estado.
         setAtualizando(id);
         setErro('');
 
@@ -125,6 +131,7 @@ export default function AdminPanel() {
     };
 
     const handleCriarAdmin = async () => {
+        // Valida campos mínimos e cria um administrador secundário pelo serviço da API.
         setSalvandoAdmin(true);
         setErro('');
         try {
@@ -157,6 +164,7 @@ export default function AdminPanel() {
     };
 
     const handleExcluirAdmin = async (usuario: Usuario) => {
+        // Solicita confirmação e exclui apenas administradores secundários elegíveis.
         if (!window.confirm(`Excluir permanentemente a conta de ${usuario.nome} (@${usuario.username})?`)) return;
         setErro('');
         try {

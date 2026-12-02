@@ -1,3 +1,4 @@
+// Formulário de criação de conta comum e tratamento de erros de cadastro.
 import { useState } from 'react';
 import { Button, TextField, Typography, Container, Box, Link, Alert } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
@@ -13,6 +14,7 @@ export default function Cadastro() {
     const navigate = useNavigate();
 
     const handleCadastro = async (e: React.FormEvent) => {
+        // Envia os dados do formulário e redireciona para login após criar a conta.
         e.preventDefault();
         setErro('');
 

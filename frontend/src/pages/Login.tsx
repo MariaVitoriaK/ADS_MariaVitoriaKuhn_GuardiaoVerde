@@ -1,3 +1,4 @@
+// Tela de autenticação; envia credenciais em formato OAuth e restaura a sessão.
 import { useState, useContext } from 'react';
 import { Button, TextField, Typography, Container, Box, Link, Alert } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
@@ -12,6 +13,7 @@ export default function Login() {
     const navigate = useNavigate();
 
     const handleLogin = async (e: React.FormEvent) => {
+        // Impede recarga da página, envia usuário/senha ao backend e inicia a sessão local.
         e.preventDefault();
         setErro('');
 

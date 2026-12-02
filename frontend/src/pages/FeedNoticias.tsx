@@ -1,3 +1,4 @@
+// Feed de notícias com criação, curtidas, comentários e publicação de conteúdo.
 import { useEffect, useState, type ChangeEvent } from 'react';
 import {
     Alert, Avatar, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, TextField, Typography,
@@ -23,6 +24,7 @@ interface Noticia {
 }
 
 const imagemUrl = (imagem?: string | null) => {
+    // Converte caminhos relativos da API em URLs completas para exibição no navegador.
     if (!imagem) return undefined;
     return imagem.startsWith('http') ? imagem : `${api.defaults.baseURL}${imagem}`;
 };
@@ -38,6 +40,7 @@ export default function FeedNoticias({ isAdmin = false }: { isAdmin?: boolean })
     const [novaNoticia, setNovaNoticia] = useState({ titulo: '', conteudo: '', imagem: '' });
 
     const handleArquivoImagem = (event: ChangeEvent<HTMLInputElement>) => {
+        // Seleciona uma imagem, gera sua pré-visualização local e permite publicar junto da notícia.
         const arquivo = event.target.files?.[0];
         if (!arquivo) return;
 
@@ -51,6 +54,7 @@ export default function FeedNoticias({ isAdmin = false }: { isAdmin?: boolean })
 
     useEffect(() => {
         const carregarNoticias = async () => {
+            // Busca as notícias ao montar o componente e controla estados de carregamento/erro.
             try {
                 const dados = await fetchNoticias();
                 setNoticias(dados);
@@ -66,6 +70,7 @@ export default function FeedNoticias({ isAdmin = false }: { isAdmin?: boolean })
     }, []);
 
     const handleCurtir = async (id: number) => {
+        // Alterna a curtida sem esperar recarregar o feed e atualiza contadores na interface.
         setErro('');
         setCurtidasEmAndamento((ids) => [...ids, id]);
         try {
@@ -88,6 +93,7 @@ export default function FeedNoticias({ isAdmin = false }: { isAdmin?: boolean })
     };
 
     const handleCriarNoticia = async () => {
+        // Valida título/conteúdo, publica a notícia pelo serviço e adiciona-a ao feed local.
         if (!novaNoticia.titulo.trim() || !novaNoticia.conteudo.trim()) {
             setErro('Preencha o título e o conteúdo da notícia.');
             return;

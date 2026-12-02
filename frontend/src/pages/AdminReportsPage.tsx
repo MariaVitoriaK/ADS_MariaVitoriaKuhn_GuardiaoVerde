@@ -1,3 +1,4 @@
+// Relatório agregado de usuários e denúncias para a área administrativa.
 import { useEffect, useMemo, useState } from 'react';
 import {
     Box,
@@ -21,12 +22,14 @@ interface UsuarioResumo {
 }
 
 const metricCard = (title: string, value: string | number, tone: 'primary' | 'success' | 'warning' | 'error' | 'info') => ({
+    // Padroniza o formato dos cartões de métricas exibidos no relatório.
     title,
     value,
     tone,
 });
 
 export default function AdminReportsPage() {
+    // Consolida usuários e denúncias para mostrar indicadores e distribuição por status.
     const navigate = useNavigate();
     const [denuncias, setDenuncias] = useState<Denuncia[]>(() => getStoredDenuncias());
     const [usuarios, setUsuarios] = useState<UsuarioResumo[]>([]);
@@ -34,6 +37,7 @@ export default function AdminReportsPage() {
 
     useEffect(() => {
         const carregarDados = async () => {
+            // Busca simultaneamente os dados usados pelas duas tabelas de métricas.
             try {
                 const [{ data: denunciasData }, { data: usuariosData }] = await Promise.all([
                     getDenuncias(),
@@ -59,6 +63,7 @@ export default function AdminReportsPage() {
     }, []);
 
     const metricas = useMemo(() => {
+        // Calcula totais, percentuais e contagens usadas nos cartões e gráficos.
         const totalDenuncias = denuncias.length;
         const pendentes = denuncias.filter((denuncia) => denuncia.status === 'pendente').length;
         const aceitas = denuncias.filter((denuncia) => denuncia.status === 'aceita').length;

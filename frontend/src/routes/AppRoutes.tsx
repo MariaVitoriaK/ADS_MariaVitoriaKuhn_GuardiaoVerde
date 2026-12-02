@@ -1,3 +1,4 @@
+// Centraliza o mapa de páginas públicas, protegidas e administrativas.
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Home from '../pages/Home';
 import Login from '../pages/Login';
@@ -13,6 +14,7 @@ import OngsPage from '../pages/OngsPage';
 import PrivateRoute from './PrivateRoute';
 
 function App() {
+    // Associa cada URL às suas páginas e envolve áreas protegidas pela regra de sessão/perfil.
     return (
         <Router>
             <Routes>

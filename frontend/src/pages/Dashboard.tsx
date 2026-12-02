@@ -1,3 +1,4 @@
+// Área principal autenticada com navegação lateral e feed de notícias.
 import { useContext, useEffect, useState } from 'react';
 import {
     AppBar,
@@ -19,6 +20,7 @@ import FeedNoticias from './FeedNoticias';
 import api, { getCurrentUser } from '../services/api';
 
 export default function Dashboard() {
+    // Obtém os controles de navegação e os dados reativos da sessão atual.
     const navigate = useNavigate();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('md'));
@@ -26,6 +28,7 @@ export default function Dashboard() {
     const { user, isAdmin, logout, updateUser } = useContext(AuthContext);
 
     useEffect(() => {
+        // Ao abrir o painel, consulta o perfil completo no backend e atualiza a sessão local.
         getCurrentUser()
             .then(({ data }) => updateUser({
                 nome: data.nome,
@@ -40,12 +43,14 @@ export default function Dashboard() {
     }, [updateUser]);
 
     const fotoPerfil = user?.foto_perfil
+        // Monta a URL da foto: imagens externas são usadas diretamente; imagens locais recebem o endereço da API.
         ? user.foto_perfil.startsWith('http')
             ? user.foto_perfil
             : `${api.defaults.baseURL}${user.foto_perfil}`
         : undefined;
 
     const renderSidebarContent = () => (
+        // Esta função reutiliza o mesmo conteúdo no menu lateral fixo e no menu móvel.
         <Box sx={{
             width: 250,
             borderRight: '2px solid #e0e0e0',
@@ -154,6 +159,7 @@ export default function Dashboard() {
     );
 
     return (
+        // Em telas pequenas cria um cabeçalho e Drawer; em telas grandes mantém a barra lateral sempre visível.
         <Box className="dashboard-layout" sx={{ display: 'flex', height: '100vh', bgcolor: '#fdfdfd', flexDirection: isMobile ? 'column' : 'row' }}>
             {isMobile && (
                 <AppBar position="static" color="success">

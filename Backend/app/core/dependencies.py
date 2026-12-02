@@ -1,3 +1,5 @@
+"""Reexporta as dependências de segurança para facilitar os imports das rotas."""
+
 from app.core.security import (
     authenticate_user,
     get_current_active_user,

@@ -1,3 +1,4 @@
+// Interface administrativa para acompanhar, atualizar e auditar denúncias.
 import { useEffect, useMemo, useState } from 'react';
 import {
     Box,
@@ -40,6 +41,7 @@ const transicoesPermitidas: Record<DenunciaStatus, DenunciaStatus[]> = {
 };
 
 const descricaoPadraoStatus = (status: DenunciaStatus) => {
+    // Produz uma observação inicial apropriada para cada nova situação da denúncia.
     switch (status) {
         case 'aceita':
             return 'Denúncia aceita e encaminhada para análise técnica.';
@@ -55,6 +57,7 @@ const descricaoPadraoStatus = (status: DenunciaStatus) => {
 };
 
 export default function AdminDenunciasPage() {
+    // Lista denúncias, permite busca/filtro e registra mudanças de status pelos administradores.
     const navigate = useNavigate();
     const { user } = useContext(AuthContext);
     const [denuncias, setDenuncias] = useState<Denuncia[]>(() => getStoredDenuncias());
@@ -64,6 +67,7 @@ export default function AdminDenunciasPage() {
 
     useEffect(() => {
         const carregarDenuncias = async () => {
+            // Tenta carregar dados da API e usa o armazenamento local como fallback.
             try {
                 const { data } = await getDenuncias();
                 if (Array.isArray(data)) {
@@ -78,6 +82,7 @@ export default function AdminDenunciasPage() {
     }, []);
 
     const denunciasFiltradas = useMemo(() => {
+        // Aplica filtro de status e busca textual sobre os dados da tabela.
         const termo = pesquisa.trim().toLowerCase();
 
         return denuncias.filter((denuncia) => {
@@ -96,6 +101,7 @@ export default function AdminDenunciasPage() {
     }, [denuncias, pesquisa, statusFiltro]);
 
     const atualizarStatus = async (id: number, novoStatus: DenunciaStatus, observacao: string) => {
+        // Atualiza no backend e, independentemente da resposta, mantém o histórico local coerente.
         try {
             await updateDenunciaStatus(id, novoStatus, observacao);
         } catch (error) {
@@ -129,10 +135,12 @@ export default function AdminDenunciasPage() {
     };
 
     const abrirDialogStatus = (id: number, novoStatus: DenunciaStatus) => {
+        // Prepara o diálogo com status selecionado e uma descrição padrão editável.
         setStatusDialog({ id, status: novoStatus, descricao: descricaoPadraoStatus(novoStatus) });
     };
 
     const confirmarStatus = async () => {
+        // Exige observação, aplica a transição escolhida e fecha o diálogo.
         if (!statusDialog) return;
 
         const descricaoFinal = statusDialog.descricao.trim();

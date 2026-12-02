@@ -1,3 +1,5 @@
+"""Ponto de entrada da API: configura middleware, arquivos estáticos e routers."""
+
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,6 +27,7 @@ app.add_middleware(
 
 
 def ensure_default_admin() -> None:
+    """Cria o administrador principal na primeira inicialização ou corrige seu perfil."""
     db = SessionLocal()
     try:
         admin = db.query(Usuario).filter(Usuario.email == "admin@email.com").first()
@@ -67,4 +70,5 @@ app.include_router(usuarios.router)
 
 @app.get("/")
 def read_root():
+    """Retorna uma confirmação simples de que a API está ativa."""
     return {"message": "API do Guardião Verde rodando com sucesso!"}

@@ -1,3 +1,5 @@
+"""Endpoints do ciclo de vida das denúncias e de suas mudanças de status."""
+
 import secrets
 from datetime import datetime, timedelta
 
@@ -13,6 +15,7 @@ router = APIRouter(prefix="/denuncias", tags=["Denúncias"])
 
 
 def validar_status_denuncia(status: str) -> str:
+    """Normaliza e valida os status permitidos pela regra de negócio."""
     status_normalizado = (status or "").strip().lower()
     valores_validos = {"pendente", "aceita", "em_andamento", "resolvida", "recusada"}
     if status_normalizado not in valores_validos:
@@ -21,6 +24,7 @@ def validar_status_denuncia(status: str) -> str:
 
 
 def serializar_historico(historico: HistoricoDenuncia) -> dict:
+    """Converte o histórico SQLAlchemy em um objeto JSON da API."""
     return {
         "id_historico": historico.id_historico,
         "id_denuncia": historico.id_denuncia,
@@ -35,6 +39,7 @@ def serializar_historico(historico: HistoricoDenuncia) -> dict:
 
 
 def serializar_denuncia(denuncia: Denuncia) -> dict:
+    """Converte a denúncia em JSON e inclui o histórico completo de decisões."""
     historico = (
         list(
             map(
@@ -69,6 +74,7 @@ def listar_denuncias(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
+    """Lista pública das denúncias existentes para consulta comunitária."""
     denuncias = db.query(Denuncia).order_by(Denuncia.data_registro.desc()).all()
     return [serializar_denuncia(denuncia) for denuncia in denuncias]
 
@@ -78,6 +84,7 @@ def listar_minhas_denuncias(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
+    """Restringe a consulta às denúncias pertencentes ao usuário autenticado."""
     denuncias = (
         db.query(Denuncia)
         .filter(Denuncia.id_usuario == current_user.id_usuario)
@@ -93,6 +100,7 @@ def criar_denuncia(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
+    """Persiste os dados da denúncia e inicia o primeiro registro no histórico."""
     titulo = (dados.get("titulo") or "").strip()
     descricao = (dados.get("descricao") or "").strip()
     categoria = (dados.get("categoria") or "Outros").strip() or "Outros"
@@ -147,6 +155,7 @@ def alterar_status_denuncia(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_admin_user),
 ):
+    """Atualiza o status, registra auditoria e envia notificação ao denunciante."""
     denuncia = db.query(Denuncia).filter(Denuncia.id_denuncia == id_denuncia).first()
     if not denuncia:
         raise HTTPException(status_code=404, detail="Denúncia não encontrada.")
@@ -191,6 +200,7 @@ def solicitar_verificacao_email(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
+    """Gera um token temporário e agenda o e-mail de confirmação do usuário."""
     email = (current_user.email or "").strip().lower()
     if not email:
         raise HTTPException(status_code=400, detail="Usuário sem e-mail cadastrado.")
@@ -215,6 +225,7 @@ def solicitar_verificacao_email(
 
 @router.get("/verificar-email/{token}", status_code=status.HTTP_200_OK)
 def confirmar_verificacao_email(token: str, db: Session = Depends(get_db)):
+    """Localiza o token, verifica sua validade e marca o e-mail como confirmado."""
     usuario = db.query(Usuario).filter(Usuario.email_verificacao_token == token).first()
     if not usuario:
         raise HTTPException(status_code=400, detail="Token inválido ou expirado.")

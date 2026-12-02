@@ -1,3 +1,5 @@
+"""Schema de resposta emitido após uma autenticação bem-sucedida."""
+
 from pydantic import BaseModel
 
 

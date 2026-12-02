@@ -1,3 +1,5 @@
+"""Contratos Pydantic usados no cadastro, perfil e administração de usuários."""
+
 from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field
 from typing import Optional

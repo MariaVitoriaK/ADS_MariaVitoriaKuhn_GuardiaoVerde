@@ -1,3 +1,4 @@
+// Página de detalhe da notícia com curtida e envio de comentários.
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -35,6 +36,7 @@ interface Noticia {
 }
 
 const imagemUrl = (imagem?: string | null) => {
+    // Normaliza a URL da imagem da notícia para remoto ou armazenamento local da API.
     if (!imagem) return undefined;
     return imagem.startsWith('http') ? imagem : `${api.defaults.baseURL}${imagem}`;
 };
@@ -49,6 +51,7 @@ export default function NoticiaPage() {
     const [erro, setErro] = useState('');
 
     const carregarNoticia = useCallback(async () => {
+        // Obtém o detalhe atual da notícia pelo parâmetro da rota e atualiza estados visuais.
         if (!id || !Number.isInteger(Number(id))) {
             setErro('Notícia não encontrada.');
             setLoading(false);
@@ -70,6 +73,7 @@ export default function NoticiaPage() {
     }, [carregarNoticia]);
 
     const handleCurtir = async () => {
+        // Alterna a curtida da notícia aberta e atualiza quantidade e ícone imediatamente.
         if (!noticia) return;
         try {
             const resultado = await toggleCurtirNoticia(noticia.id_noticia);
@@ -85,6 +89,7 @@ export default function NoticiaPage() {
     };
 
     const handleComentar = async (event: FormEvent<HTMLFormElement>) => {
+        // Valida o texto, envia o comentário e recarrega o detalhe com a nova entrada.
         event.preventDefault();
         if (!noticia || !textoComentario.trim()) return;
         setEnviando(true);

@@ -1,3 +1,5 @@
+"""Modelos SQLAlchemy e enums que representam as entidades persistidas."""
+
 from sqlalchemy import Boolean, Column, Index, Integer, String, Text, DateTime, Date, Numeric, ForeignKey, Enum, func
 from sqlalchemy.orm import relationship
 import enum
@@ -5,15 +7,18 @@ from app.database import Base
 
 # Enums baseados no seu diagrama (para a tabela USUARIO)
 class TipoUsuario(enum.Enum):
+    """Define os níveis de acesso disponíveis no sistema."""
     usuario = "usuario"
     administrador = "administrador"
 
 class StatusUsuario(enum.Enum):
+    """Representa se a conta pode acessar o sistema ou está bloqueada/inativa."""
     ativo = "ativo"
     inativo = "inativo"
     banido = "banido"
 
 class Usuario(Base):
+    """Conta do usuário, incluindo identidade, perfil e estado de segurança."""
     __tablename__ = "usuario"
     id_usuario = Column(Integer, primary_key=True, index=True)
     nome = Column(String, nullable=False)
@@ -35,6 +40,7 @@ Index("uq_usuario_username_lower", func.lower(Usuario.username), unique=True)
 
 
 class Denuncia(Base):
+    """Registro ambiental enviado pela comunidade com dados de localização."""
     __tablename__ = "denuncia"
     id_denuncia = Column(Integer, primary_key=True, index=True)
     id_usuario = Column(Integer, ForeignKey("usuario.id_usuario"))
@@ -52,6 +58,7 @@ class Denuncia(Base):
     data_registro = Column(DateTime)
 
 class HistoricoDenuncia(Base):
+    """Audita todas as mudanças de status realizadas em uma denúncia."""
     __tablename__ = "historico_denuncia"
     id_historico = Column(Integer, primary_key=True, index=True)
     id_denuncia = Column(Integer, ForeignKey("denuncia.id_denuncia"))
@@ -64,6 +71,7 @@ class HistoricoDenuncia(Base):
     data_alteracao = Column(DateTime)
 
 class Foto(Base):
+    """Armazena metadados das imagens associadas às denúncias."""
     __tablename__ = "foto"
     id_foto = Column(Integer, primary_key=True, index=True)
     id_denuncia = Column(Integer, ForeignKey("denuncia.id_denuncia"), nullable=True)
@@ -72,6 +80,7 @@ class Foto(Base):
     descricao = Column(String)
 
 class Noticia(Base):
+    """Publicação do feed, com autor, conteúdo e imagem opcional."""
     __tablename__ = "noticia"
     id_noticia = Column(Integer, primary_key=True, index=True)
     id_usuario = Column(Integer, ForeignKey("usuario.id_usuario"))
@@ -85,6 +94,7 @@ class Noticia(Base):
     autor = relationship("Usuario", foreign_keys=[id_usuario])
 
 class Comentario(Base):
+    """Comentário feito por um usuário em uma notícia."""
     __tablename__ = "comentario"
     id_comentario = Column(Integer, primary_key=True, index=True)
     id_usuario = Column(Integer, ForeignKey("usuario.id_usuario"))
@@ -97,6 +107,7 @@ class Comentario(Base):
     autor = relationship("Usuario", foreign_keys=[id_usuario])
 
 class Curtida(Base):
+    """Relaciona um usuário a uma notícia que ele curtiu."""
     __tablename__ = "curtida"
     id_curtida = Column(Integer, primary_key=True, index=True)
     id_usuario = Column(Integer, ForeignKey("usuario.id_usuario"))
@@ -104,6 +115,7 @@ class Curtida(Base):
     data_curtida = Column(DateTime)
 
 class ONG(Base):
+    """Cadastro de organizações com área de atuação e canais de contato."""
     __tablename__ = "ong"
     id_ong = Column(Integer, primary_key=True, index=True)
     id_usuario_cadastro = Column(Integer, ForeignKey("usuario.id_usuario"))

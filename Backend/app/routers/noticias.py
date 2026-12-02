@@ -1,3 +1,5 @@
+"""Endpoints de consulta e interação com o feed de notícias."""
+
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, or_
@@ -10,6 +12,7 @@ from app.core.security import get_current_active_user, get_current_admin_user
 router = APIRouter(prefix="/noticias", tags=["Notícias"])
 
 def serializar_noticia(noticia, total_curtidas, total_comentarios, curtida_pelo_usuario, comentarios=None):
+    """Monta a representação pública da notícia e suas contagens sociais."""
     autor = noticia.autor
     return {
         "id_noticia": noticia.id_noticia,
@@ -32,6 +35,7 @@ def listar_noticias(
     db: Session = Depends(get_db),
     user=Depends(get_current_active_user),
 ):
+    """Consulta o feed e calcula curtidas, comentários e interação do usuário."""
     curtidas = (
         db.query(Curtida.id_noticia, func.count(Curtida.id_curtida).label("total"))
         .group_by(Curtida.id_noticia)
@@ -77,6 +81,7 @@ def obter_noticia(
     db: Session = Depends(get_db),
     user=Depends(get_current_active_user),
 ):
+    """Busca uma notícia pelo ID e inclui todos os comentários visíveis."""
     noticia = db.query(Noticia).filter(
         Noticia.id_noticia == id_noticia,
         Noticia.status == "publicada",
@@ -126,6 +131,7 @@ def criar_noticia(
     db: Session = Depends(get_db),
     admin=Depends(get_current_admin_user),
 ):
+    """Permite que um administrador publique notícia com imagem opcional."""
     nova_noticia = Noticia(
         titulo=noticia.titulo,
         conteudo=noticia.conteudo,
@@ -147,6 +153,7 @@ def curtir_noticia(
     db: Session = Depends(get_db),
     user=Depends(get_current_active_user),
 ):
+    """Alterna a curtida: adiciona se não existir e remove se já estiver presente."""
     noticia = db.query(Noticia).filter(
         Noticia.id_noticia == id_noticia,
         Noticia.status == "publicada",
@@ -180,6 +187,7 @@ def comentar_noticia(
     db: Session = Depends(get_db),
     user=Depends(get_current_active_user),
 ):
+    """Valida a notícia, cria o comentário publicado pelo usuário e devolve a notícia atualizada."""
     noticia = db.query(Noticia).filter(
         Noticia.id_noticia == id_noticia,
         Noticia.status == "publicada",

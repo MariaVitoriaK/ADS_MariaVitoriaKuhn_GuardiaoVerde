@@ -1,3 +1,4 @@
+// Inicializa React, aplica StrictMode e disponibiliza o contexto de autenticação.
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'

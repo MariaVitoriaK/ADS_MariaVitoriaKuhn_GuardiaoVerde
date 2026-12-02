@@ -1,3 +1,4 @@
+// Gerencia dados pessoais, foto, senha, verificação e exclusão da conta.
 import { useContext, useEffect, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import {
@@ -18,6 +19,7 @@ interface PerfilUsuario {
 }
 
 export default function Perfil() {
+    // Administra dados pessoais, foto, senha, verificação de e-mail e exclusão da conta.
     const navigate = useNavigate();
     const { logout, login, updateUser, isAdmin } = useContext(AuthContext);
     const [perfil, setPerfil] = useState<PerfilUsuario>({ nome: '', username: '', email: '' });
@@ -38,6 +40,7 @@ export default function Perfil() {
     const [verificandoEmail, setVerificandoEmail] = useState(false);
 
     useEffect(() => {
+        // Na abertura da página, carrega o perfil atual e sincroniza seus dados com o contexto global.
         getCurrentUser()
             .then(({ data }) => {
                 setPerfil({ nome: data.nome, username: data.username, email: data.email, foto_perfil: data.foto_perfil });
@@ -59,6 +62,7 @@ export default function Perfil() {
     }, [updateUser]);
 
     useEffect(() => {
+        // Gera URL temporária da foto selecionada e libera o recurso ao trocar ou sair.
         if (!foto) {
             setFotoPreview(undefined);
             return;
@@ -75,6 +79,7 @@ export default function Perfil() {
         : undefined);
 
     const handleFotoSelecionada = (event: ChangeEvent<HTMLInputElement>) => {
+        // Guarda o arquivo escolhido e limpa mensagens anteriores da operação.
         const arquivo = event.target.files?.[0] ?? null;
         setFoto(arquivo);
         setMensagem('');
@@ -82,6 +87,7 @@ export default function Perfil() {
     };
 
     const handleUpdateProfile = async (event: FormEvent<HTMLFormElement>) => {
+        // Atualiza dados pessoais, renova a sessão e envia uma nova foto caso tenha sido escolhida.
         event.preventDefault();
         setSalvandoPerfil(true);
         setMensagem('');
@@ -129,6 +135,7 @@ export default function Perfil() {
     };
 
     const handleVerificarEmail = () => {
+        // Abre o fluxo de confirmação e solicita o código ao backend.
         setMensagem('');
         setErro('');
         setCodigoVerificacao('');
@@ -137,6 +144,7 @@ export default function Perfil() {
     };
 
     const handleSolicitarCodigo = async () => {
+        // Solicita um novo código por e-mail e abre o formulário de confirmação.
         setMensagem('');
         setErro('');
         setVerificandoEmail(true);
@@ -154,6 +162,7 @@ export default function Perfil() {
     };
 
     const handleConfirmarCodigo = async (codigo: string) => {
+        // Valida o código digitado no backend e atualiza o estado visual de verificação.
         if (codigo.length !== 6) {
             setStatusCodigo('idle');
             return;
@@ -175,6 +184,7 @@ export default function Perfil() {
     };
 
     const handleUpdatePassword = async (event: FormEvent<HTMLFormElement>) => {
+        // Confere confirmação/senha atual no frontend e solicita a alteração ao backend.
         event.preventDefault();
         setMensagem('');
         setErro('');
@@ -198,6 +208,7 @@ export default function Perfil() {
     };
 
     const handleDeleteAccount = async () => {
+        // Confirma a exclusão e encerra a sessão caso o backend remova a conta.
         setErro('');
         try {
             await deleteAccount();

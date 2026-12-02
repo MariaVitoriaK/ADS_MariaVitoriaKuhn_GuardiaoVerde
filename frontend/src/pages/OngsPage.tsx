@@ -1,3 +1,4 @@
+// Catálogo informativo de organizações ambientais e seus canais externos.
 import { Box, Button, Card, CardActions, CardContent, CardMedia, Typography } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
@@ -77,6 +78,7 @@ const ongs = [
 ];
 
 export default function OngsPage() {
+    // Exibe uma lista estática de ONGs ambientais e abre seus sites em nova aba.
     const navigate = useNavigate();
 
     return (

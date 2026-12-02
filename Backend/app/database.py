@@ -1,3 +1,5 @@
+"""Configuração da conexão SQLAlchemy e da sessão usada pelas rotas."""
+
 import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
@@ -14,6 +16,7 @@ Base = declarative_base()
 
 # Dependência para injetar a sessão do banco nas rotas
 def get_db():
+    """Abre uma sessão por requisição e garante seu fechamento após o processamento."""
     db = SessionLocal()
     try:
         yield db

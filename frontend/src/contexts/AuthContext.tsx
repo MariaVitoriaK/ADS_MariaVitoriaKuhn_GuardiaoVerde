@@ -1,3 +1,4 @@
+// Estado global de sessão: persiste token e usuário no navegador.
 import { createContext, useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -22,6 +23,7 @@ interface AuthContextData {
 }
 
 const readStoredUser = (): UserSession | null => {
+    // Restaura os dados do usuário salvo pelo navegador e evita falha se o JSON estiver inválido.
     try {
         const rawUser = localStorage.getItem('user');
         if (!rawUser) return null;
@@ -34,10 +36,12 @@ const readStoredUser = (): UserSession | null => {
 export const AuthContext = createContext<AuthContextData>({} as AuthContextData);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
+    // Inicializa token e usuário a partir do armazenamento local para manter a sessão após recarregar.
     const [token, setToken] = useState<string | null>(localStorage.getItem('token'));
     const [user, setUser] = useState<UserSession | null>(readStoredUser());
 
     useEffect(() => {
+        // Quando o token muda, sincroniza o estado interno com o usuário persistido.
         if (!token) {
             setUser(null);
             return;
@@ -48,6 +52,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }, [token]);
 
     const login = (newToken: string, userData?: UserSession | string) => {
+        // Normaliza os dados recebidos, salva token/perfil no navegador e atualiza o contexto.
         const nextUser: UserSession | null = typeof userData === 'string'
             ? {
                 email: userData.trim(),
@@ -70,6 +75,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const logout = () => {
+        // Remove todas as credenciais persistidas e encerra a sessão da interface.
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         setToken(null);
@@ -77,6 +83,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const updateUser = useCallback((userData: Partial<UserSession>) => {
+        // Mescla alterações parciais no usuário atual e persiste o novo estado.
         setUser((currentUser) => {
             if (!currentUser) return currentUser;
             const updatedUser = { ...currentUser, ...userData };

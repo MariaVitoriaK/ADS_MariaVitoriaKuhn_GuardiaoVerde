@@ -1,3 +1,4 @@
+// Tipos, rótulos e persistência local usada pelo fluxo de denúncias.
 export type DenunciaStatus = 'pendente' | 'aceita' | 'em_andamento' | 'resolvida' | 'recusada';
 
 export interface HistoricoDenuncia {
@@ -62,6 +63,7 @@ export const initialDenuncias: Denuncia[] = [];
 const STORAGE_KEY = 'guardiaverde_denuncias';
 
 export const getStoredDenuncias = (): Denuncia[] => {
+    // Recupera as denúncias do localStorage e limpa dados antigos de demonstração.
     if (typeof window === 'undefined') {
         return initialDenuncias;
     }
@@ -92,6 +94,8 @@ export const getStoredDenuncias = (): Denuncia[] => {
 };
 
 export const persistDenuncias = (denuncias: Denuncia[]) => {
+    // Persiste a lista atual no navegador para manter o fallback sem backend disponível.
+    // Cria uma entrada de auditoria usada para registrar uma mudança de status no frontend.
     if (typeof window !== 'undefined') {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(denuncias));
     }

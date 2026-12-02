@@ -1,3 +1,5 @@
+"""Endpoints de cadastro, perfil, verificação de e-mail e administração de usuários."""
+
 from pathlib import Path
 import re
 import secrets
@@ -25,6 +27,7 @@ PROFILE_IMAGE_TYPES = {
 MAX_PROFILE_IMAGE_SIZE = 5 * 1024 * 1024
 
 def validar_username(username: str, db: Session, id_usuario: int | None = None) -> str:
+    """Valida formato e unicidade do username, ignorando o próprio usuário na edição."""
     username_normalizado = username.strip().lower()
     if not re.fullmatch(r"[a-z0-9._-]{3,30}", username_normalizado):
         raise HTTPException(
@@ -41,10 +44,12 @@ def validar_username(username: str, db: Session, id_usuario: int | None = None) 
 
 
 def gerar_codigo_verificacao() -> str:
+    """Gera um código numérico aleatório de seis dígitos para confirmação por e-mail."""
     return f"{secrets.randbelow(1000000):06d}"
 
 
 def validar_email_para_verificacao(email: str) -> str:
+    """Normaliza o e-mail e rejeita valores vazios ou com formato inválido."""
     email_limpo = str(email or "").strip().lower()
     if not email_limpo:
         raise ValueError("E-mail obrigatório.")
@@ -58,6 +63,7 @@ def validar_email_para_verificacao(email: str) -> str:
 
 @router.post("/", response_model=UsuarioOut, status_code=status.HTTP_201_CREATED)
 def criar_usuario(dados: UsuarioCreate, db: Session = Depends(get_db)):
+    """Cria uma conta comum depois de validar username, e-mail e senha."""
     email = str(dados.email).strip().lower()
     usuario_existente = db.query(Usuario).filter(func.lower(Usuario.email) == email).first()
     if usuario_existente:
@@ -89,6 +95,7 @@ def criar_administrador_secundario(
     db: Session = Depends(get_db),
     current_admin: Usuario = Depends(get_current_primary_admin_user),
 ):
+    """Cria administradores adicionais somente mediante autorização do principal."""
     if not current_admin.administrador_principal:
         raise HTTPException(status_code=403, detail="Apenas o administrador principal pode criar administradores.")
 
@@ -129,6 +136,7 @@ def criar_administrador_secundario(
 
 @router.get("/me", response_model=UsuarioOut)
 def ler_usuario_logado(current_user: Usuario = Depends(get_current_active_user)):
+    """Devolve os dados do usuário extraído e validado pelo token JWT."""
     return current_user
 
 @router.post("/me/verificar-email", status_code=status.HTTP_200_OK)
@@ -137,6 +145,7 @@ def solicitar_verificacao_email(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
+    """Gera código/link, salva a expiração e agenda o envio do e-mail de verificação."""
     try:
         email_validado = validar_email_para_verificacao(current_user.email)
     except ValueError as exc:
@@ -171,6 +180,7 @@ def confirmar_verificacao_email_por_codigo(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
+    """Valida formato, expiração e correspondência do código informado pelo usuário."""
     codigo = str(dados.get("codigo", "") or "").strip()
     if len(codigo) != 6 or not codigo.isdigit():
         raise HTTPException(status_code=400, detail="Código de verificação inválido.")
@@ -192,6 +202,7 @@ def confirmar_verificacao_email_por_codigo(
 
 @router.get("/me/verificar-email/{token}", status_code=status.HTTP_200_OK)
 def confirmar_verificacao_email(token: str, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_active_user)):
+    """Confirma o e-mail autenticado quando o token da URL continua válido."""
     if not current_user.email_verificacao_token:
         raise HTTPException(status_code=400, detail="Nenhum código de verificação foi solicitado.")
 
@@ -213,6 +224,7 @@ def atualizar_perfil(
     db: Session = Depends(get_db), 
     current_user: Usuario = Depends(get_current_active_user)
 ):
+    """Atualiza dados pessoais e gera um novo token quando o e-mail muda."""
     if dados.nome:
         current_user.nome = dados.nome
     if dados.username is not None:
@@ -258,6 +270,7 @@ async def atualizar_foto_perfil(
     db: Session = Depends(get_db), 
     current_user: Usuario = Depends(get_current_active_user)
 ):
+    """Valida a imagem enviada, salva no disco e atualiza o perfil do usuário."""
     extensao = PROFILE_IMAGE_TYPES.get(file.content_type or "")
     if extensao is None:
         raise HTTPException(status_code=415, detail="Formato de imagem não suportado.")
@@ -284,6 +297,7 @@ def alterar_senha(
     db: Session = Depends(get_db), 
     current_user: Usuario = Depends(get_current_active_user)
 ):
+    """Exige a senha atual antes de substituir o hash armazenado."""
     if not verify_password(dados.senha_atual, current_user.senha_hash):
         raise HTTPException(status_code=400, detail="Senha atual incorreta.")
     
@@ -292,10 +306,12 @@ def alterar_senha(
     return {"message": "Senha atualizada com sucesso."}
 
 def remover_curtidas_do_usuario(db: Session, id_usuario: int):
+    """Remove os registros de curtida antes de excluir o usuário."""
     db.query(Curtida).filter(Curtida.id_usuario == id_usuario).delete(synchronize_session=False)
 
 
 def preservar_autorias_antes_de_excluir(db: Session, usuario: Usuario):
+    """Preserva nomes históricos e remove referências estrangeiras antes da exclusão da conta."""
     db.query(Noticia).filter(Noticia.id_usuario == usuario.id_usuario).update(
         {Noticia.autor_nome: usuario.nome, Noticia.autor_username: usuario.username, Noticia.id_usuario: None},
         synchronize_session=False,
@@ -328,6 +344,7 @@ def preservar_autorias_antes_de_excluir(db: Session, usuario: Usuario):
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def excluir_conta(db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_active_user)):
+    """Exclui a conta limpa suas relações e mantém a autoria histórica de conteúdo."""
     remover_curtidas_do_usuario(db, current_user.id_usuario)
     preservar_autorias_antes_de_excluir(db, current_user)
     db.delete(current_user)
@@ -340,6 +357,7 @@ def excluir_conta(db: Session = Depends(get_db), current_user: Usuario = Depends
 
 @router.get("/", response_model=list[UsuarioOut])
 def listar_usuarios(db: Session = Depends(get_db), current_admin: Usuario = Depends(get_current_admin_user)):
+    """Lista todas as contas para uso exclusivo de administradores."""
     usuarios = db.query(Usuario).all()
     return usuarios
 
@@ -350,6 +368,7 @@ def alterar_status_usuario(
     db: Session = Depends(get_db),
     current_admin: Usuario = Depends(get_current_admin_user)
 ):
+    """Permite ativar, desativar ou banir contas por administrador autorizado."""
     usuario = db.query(Usuario).filter(Usuario.id_usuario == id_usuario).first()
     if not usuario:
         raise HTTPException(status_code=404, detail="Usuário não encontrado.")
@@ -395,6 +414,7 @@ def excluir_administrador_secundario(
     db: Session = Depends(get_db),
     current_admin: Usuario = Depends(get_current_primary_admin_user),
 ):
+    """Remove somente um administrador secundário autorizado pelo administrador principal."""
     usuario = db.query(Usuario).filter(Usuario.id_usuario == id_usuario).first()
     if not usuario:
         raise HTTPException(status_code=404, detail="Usuário não encontrado.")

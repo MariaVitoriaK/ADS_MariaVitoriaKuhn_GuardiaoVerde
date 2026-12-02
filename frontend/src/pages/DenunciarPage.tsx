@@ -1,3 +1,4 @@
+// Formulário completo de denúncia, com mapa, localização e persistência local.
 import { useContext, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
     Alert,
@@ -40,6 +41,7 @@ type Coordenadas = {
 };
 
 const coordenadasIniciais = (latitude: string, longitude: string): Coordenadas | null => {
+    // Valida limites geográficos e descarta coordenadas vazias ou tecnicamente inválidas.
     const lat = Number(latitude);
     const lng = Number(longitude);
     if (!latitude || !longitude || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
@@ -62,6 +64,7 @@ function SeletorMapa({
     coordenadasIniciais: Coordenadas | null;
     aoSelecionar: (coordenadas: Coordenadas) => void;
 }) {
+    // Monta um mapa Leaflet, permite clique para escolher coordenadas e remove o mapa ao sair.
     const containerRef = useRef<HTMLDivElement>(null);
     const aoSelecionarRef = useRef(aoSelecionar);
     const posicaoInicialRef = useRef(coordenadas);
@@ -141,6 +144,7 @@ const emptyForm = {
 };
 
 export default function DenunciarPage() {
+    // Gerencia o formulário, o mapa, os anexos e o envio das denúncias da comunidade.
     const navigate = useNavigate();
     const { user } = useContext(AuthContext);
     const [denuncias, setDenuncias] = useState<Denuncia[]>(() => getStoredDenuncias());
@@ -157,10 +161,12 @@ export default function DenunciarPage() {
     );
 
     const handleFormChange = (field: keyof typeof emptyForm, value: string) => {
+        // Atualiza somente o campo alterado no estado do formulário.
         setForm((prev) => ({ ...prev, [field]: value }));
     };
 
     const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+        // Converte os arquivos selecionados em Data URLs para pré-visualização na tela.
         const arquivos = Array.from(event.target.files ?? []);
         if (!arquivos.length) return;
 
@@ -177,6 +183,7 @@ export default function DenunciarPage() {
     };
 
     const handleEnviarDenuncia = () => {
+        // Valida o título, cria histórico inicial, persiste localmente e confirma o cadastro.
         const dados: Denuncia = {
             id_denuncia: proximoId,
             id_usuario: 999,

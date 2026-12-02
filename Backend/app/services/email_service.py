@@ -1,3 +1,5 @@
+"""Envio de e-mails de denúncia e verificação por SMTP."""
+
 import os
 import smtplib
 import ssl
@@ -5,6 +7,7 @@ from email.message import EmailMessage
 
 
 def send_email(subject: str, recipient: str, body: str) -> bool:
+    """Envia texto por SMTP ou registra o fallback quando o serviço não está configurado."""
     smtp_host = os.getenv("SMTP_HOST")
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_user = os.getenv("SMTP_USER")
@@ -39,6 +42,7 @@ def send_email(subject: str, recipient: str, body: str) -> bool:
 
 
 def send_report_status_email(recipient: str, report_title: str, new_status: str, description: str) -> bool:
+    """Monta a mensagem de atualização de denúncia e delega o envio ao SMTP."""
     subject = f"Atualização da sua denúncia: {report_title}"
     body = (
         f"Olá,\n\n"
@@ -51,6 +55,7 @@ def send_report_status_email(recipient: str, report_title: str, new_status: str,
 
 
 def send_email_verification_email(recipient: str, verification_code_or_link: str, user_name: str, verification_link: str | None = None) -> bool:
+    """Monta um e-mail com código ou link de confirmação e solicita seu envio."""
     subject = "Verifique seu e-mail no Guardião Verde"
     verification_code = verification_code_or_link if verification_code_or_link and verification_code_or_link.isdigit() and len(verification_code_or_link) == 6 else None
     body_lines = [
