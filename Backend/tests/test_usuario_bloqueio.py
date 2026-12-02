@@ -1,12 +1,16 @@
+import base64
 import unittest
 from datetime import datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
 from app.core.security import atualizar_status_bloqueio_automatico
-from app.models.models import Curtida, Noticia, StatusUsuario, Usuario
+from app.models.models import Curtida, Denuncia, Foto, HistoricoDenuncia, Noticia, StatusUsuario, Usuario
 from app.routers.usuarios import remover_curtidas_do_usuario
 
 
@@ -33,6 +37,87 @@ class TestUsuarioBloqueio(unittest.TestCase):
 
         self.assertEqual(usuario.status, StatusUsuario.ativo)
         self.assertIsNone(usuario.bloqueado_ate)
+
+    def test_criar_denuncia_persiste_denuncia_e_historico(self):
+        from app.routers.denuncias import criar_denuncia
+
+        session = self.Session()
+        usuario = Usuario(
+            nome='Ana',
+            username='ana.denunciante',
+            email='ana.denunciante@email.com',
+            senha_hash='hash',
+            status=StatusUsuario.ativo,
+        )
+        session.add(usuario)
+        session.commit()
+
+        resultado = criar_denuncia(
+            {
+                'titulo': 'Descarte irregular',
+                'descricao': 'Resíduos foram deixados no parque.',
+                'categoria': 'Lixão irregular',
+                'cidade': 'Campinas',
+                'estado': 'SP',
+                'latitude': '0',
+                'longitude': '0',
+                'data_ocorrencia': '2026-12-01',
+                'gravidade': 'alta',
+            },
+            session,
+            usuario,
+        )
+
+        denuncia = session.query(Denuncia).filter_by(id_denuncia=resultado['id_denuncia']).one()
+        historico = session.query(HistoricoDenuncia).filter_by(id_denuncia=denuncia.id_denuncia).one()
+        self.assertEqual(denuncia.id_usuario, usuario.id_usuario)
+        self.assertEqual(denuncia.status, 'pendente')
+        self.assertEqual(historico.novo_status, 'pendente')
+        self.assertEqual(resultado['historico'][0]['novo_status'], 'pendente')
+
+    def test_denuncia_com_foto_persiste_e_reenvio_com_mesma_chave_nao_duplica(self):
+        from app.routers.denuncias import criar_denuncia
+
+        session = self.Session()
+        usuario = Usuario(
+            nome='Bia',
+            username='bia.denunciante',
+            email='bia.denunciante@email.com',
+            senha_hash='hash',
+            status=StatusUsuario.ativo,
+        )
+        session.add(usuario)
+        session.commit()
+
+        imagem_png = b'\x89PNG\r\n\x1a\nconteudo-de-teste'
+        dados = {
+            'id_cliente': 'legado-7',
+            'titulo': 'Poluição no rio',
+            'descricao': 'Água com resíduos.',
+            'categoria': 'Poluição da água',
+            'gravidade': 'alta',
+            'localizacao': 'Local não informado',
+            'cidade': 'Cidade não informada',
+            'estado': 'SP',
+            'data_ocorrencia': '2026-12-01',
+            'fotos': [f"data:image/png;base64,{base64.b64encode(imagem_png).decode('ascii')}"],
+        }
+        with TemporaryDirectory() as upload_dir:
+            with patch('app.routers.denuncias.DENUNCIA_UPLOAD_DIR', Path(upload_dir)):
+                denuncia_legada = criar_denuncia(
+                    {key: value for key, value in dados.items() if key not in {'id_cliente', 'fotos'}},
+                    session,
+                    usuario,
+                )
+                primeira_resposta = criar_denuncia(dados, session, usuario)
+                segunda_resposta = criar_denuncia(dados, session, usuario)
+                self.assertTrue((Path(upload_dir) / primeira_resposta['fotos'][0].split('/')[-1]).exists())
+
+        self.assertEqual(primeira_resposta['id_denuncia'], segunda_resposta['id_denuncia'])
+        self.assertEqual(denuncia_legada['id_denuncia'], primeira_resposta['id_denuncia'])
+        self.assertEqual(len(primeira_resposta['fotos']), 1)
+        self.assertEqual(session.query(Denuncia).count(), 1)
+        self.assertEqual(session.query(Foto).filter_by(id_denuncia=primeira_resposta['id_denuncia']).count(), 1)
 
     def test_remover_curtidas_antes_de_excluir_conta(self):
         session = self.Session()

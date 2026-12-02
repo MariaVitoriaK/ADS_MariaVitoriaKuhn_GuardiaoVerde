@@ -34,6 +34,7 @@ import {
     type Denuncia,
 } from '../data/denuncias';
 import { AuthContext } from '../contexts/AuthContext';
+import api, { createDenuncia, getDenuncias } from '../services/api';
 
 type Coordenadas = {
     latitude: number;
@@ -143,17 +144,119 @@ const emptyForm = {
     gravidade: 'média',
 };
 
+const dadosParaCriacao = (denuncia: Denuncia) => ({
+    id_cliente: denuncia.id_cliente ?? `legado-${denuncia.id_denuncia}`,
+    titulo: denuncia.titulo,
+    descricao: denuncia.descricao,
+    categoria: denuncia.categoria,
+    localizacao: denuncia.localizacao,
+    cidade: denuncia.cidade,
+    estado: denuncia.estado,
+    latitude: denuncia.latitude,
+    longitude: denuncia.longitude,
+    data_ocorrencia: denuncia.data_ocorrencia,
+    gravidade: denuncia.gravidade,
+    fotos: denuncia.fotos ?? [],
+});
+
+const gerarIdCliente = () => (
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+);
+
+const urlFotoDenuncia = (foto: string) => (
+    foto.startsWith('http') || foto.startsWith('data:')
+        ? foto
+        : `${api.defaults.baseURL}${foto}`
+);
+
 export default function DenunciarPage() {
     // Gerencia o formulário, o mapa, os anexos e o envio das denúncias da comunidade.
     const navigate = useNavigate();
     const { user } = useContext(AuthContext);
-    const [denuncias, setDenuncias] = useState<Denuncia[]>(() => getStoredDenuncias());
+    const [denuncias, setDenuncias] = useState<Denuncia[]>(() => getStoredDenuncias().filter(
+        (denuncia) => denuncia.email_usuario?.trim().toLowerCase() === user?.email?.trim().toLowerCase(),
+    ));
     const [showForm, setShowForm] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [mapaAberto, setMapaAberto] = useState(false);
     const [feedback, setFeedback] = useState<string | null>(null);
+    const [erro, setErro] = useState<string | null>(null);
+    const [enviando, setEnviando] = useState(false);
     const [fotos, setFotos] = useState<string[]>([]);
     const [form, setForm] = useState(emptyForm);
+    const envioEmAndamento = useRef(false);
+    const idClienteEnvio = useRef<string | null>(null);
+
+    useEffect(() => {
+        // Carrega as denúncias da comunidade e migra registros antigos desta conta.
+        let ativo = true;
+        const carregarESincronizar = async () => {
+            const cacheInicial = getStoredDenuncias();
+            const emailAtual = user?.email?.trim().toLowerCase();
+            const registrosLegados = cacheInicial.filter((denuncia) =>
+                Boolean(emailAtual)
+                && denuncia.email_usuario?.trim().toLowerCase() === emailAtual
+                && (
+                    denuncia.id_usuario === 999
+                    || (!denuncia.id_cliente && denuncia.fotos?.some((foto) => foto.startsWith('data:')))
+                ),
+            );
+            const outrosRegistrosLocais = cacheInicial.filter((denuncia) => !registrosLegados.includes(denuncia));
+
+            try {
+                const { data } = await getDenuncias();
+                if (!ativo) return;
+                const denunciasDaComunidade: Denuncia[] = (data as Denuncia[]).map((denuncia) => ({
+                    ...denuncia,
+                    fotos: denuncia.fotos ?? [],
+                    historico: denuncia.historico ?? [],
+                }));
+
+                const legadosPendentes = [...registrosLegados];
+                for (const legado of registrosLegados) {
+                    const { data: criada } = await createDenuncia(dadosParaCriacao(legado));
+                    if (!ativo) return;
+                    const denunciaSincronizada: Denuncia = {
+                        ...legado,
+                        ...criada,
+                        email_usuario: legado.email_usuario,
+                        fotos: criada.fotos ?? legado.fotos ?? [],
+                        historico: criada.historico?.length ? criada.historico : legado.historico ?? [],
+                    };
+                    const indiceExistente = denunciasDaComunidade.findIndex(
+                        (denuncia) => denuncia.id_denuncia === criada.id_denuncia,
+                    );
+                    if (indiceExistente === -1) {
+                        denunciasDaComunidade.unshift(denunciaSincronizada);
+                    } else {
+                        denunciasDaComunidade[indiceExistente] = denunciaSincronizada;
+                    }
+
+                    legadosPendentes.splice(legadosPendentes.indexOf(legado), 1);
+                    persistDenuncias([...legadosPendentes, ...outrosRegistrosLocais]);
+                }
+
+                if (!ativo) return;
+                setDenuncias(denunciasDaComunidade);
+                setErro(null);
+                persistDenuncias([...outrosRegistrosLocais]);
+            } catch (error) {
+                console.error('Erro ao carregar denúncias do usuário', error);
+                if (ativo) {
+                    setErro(registrosLegados.length > 0
+                        ? 'Não foi possível sincronizar denúncias antigas. Elas continuam salvas neste navegador; tente novamente.'
+                        : 'Não foi possível carregar as denúncias do servidor. Verifique a conexão e tente novamente.');
+                }
+            }
+        };
+
+        void carregarESincronizar();
+        return () => {
+            ativo = false;
+        };
+    }, [user?.email]);
 
     const proximoId = useMemo(
         () => Math.max(0, ...denuncias.map((item) => item.id_denuncia)) + 1,
@@ -169,6 +272,16 @@ export default function DenunciarPage() {
         // Converte os arquivos selecionados em Data URLs para pré-visualização na tela.
         const arquivos = Array.from(event.target.files ?? []);
         if (!arquivos.length) return;
+        if (fotos.length + arquivos.length > 5) {
+            setErro('É permitido anexar no máximo cinco fotos por denúncia.');
+            event.target.value = '';
+            return;
+        }
+        if (arquivos.some((arquivo) => arquivo.size > 5 * 1024 * 1024)) {
+            setErro('Cada foto deve ter no máximo 5 MB.');
+            event.target.value = '';
+            return;
+        }
 
         const previews = await Promise.all(
             arquivos.map((arquivo) => new Promise<string>((resolve, reject) => {
@@ -182,11 +295,16 @@ export default function DenunciarPage() {
         setFotos((anterior) => [...anterior, ...previews]);
     };
 
-    const handleEnviarDenuncia = () => {
-        // Valida o título, cria histórico inicial, persiste localmente e confirma o cadastro.
+    const handleEnviarDenuncia = async () => {
+        if (envioEmAndamento.current) return;
+        envioEmAndamento.current = true;
+        const idCliente = idClienteEnvio.current ?? gerarIdCliente();
+        idClienteEnvio.current = idCliente;
+        // Persiste primeiro na API; o cache local só é atualizado após confirmação do servidor.
         const dados: Denuncia = {
             id_denuncia: proximoId,
-            id_usuario: 999,
+            id_usuario: 0,
+            id_cliente: idCliente,
             email_usuario: user?.email ?? 'nao-informado@guardiaoverde.local',
             email_verificado: user?.email_verificado ?? false,
             titulo: form.titulo || 'Denúncia sem título',
@@ -213,17 +331,34 @@ export default function DenunciarPage() {
             ],
         };
 
-        setDenuncias((prev) => {
-            const novaLista = [dados, ...prev];
-            persistDenuncias(novaLista);
-            return novaLista;
-        });
-
-        setFeedback('Denúncia enviada com sucesso! Ela foi encaminhada para análise do administrador.');
-        setShowForm(false);
-        setConfirmOpen(false);
-        setForm(emptyForm);
-        setFotos([]);
+        setEnviando(true);
+        setErro(null);
+        setFeedback(null);
+        try {
+            const { data } = await createDenuncia(dadosParaCriacao(dados));
+            const denunciaPersistida: Denuncia = {
+                ...dados,
+                ...data,
+                email_usuario: user?.email,
+                fotos: data.fotos ?? fotos,
+                historico: data.historico?.length ? data.historico : dados.historico,
+            };
+            setDenuncias((prev) => {
+                return [denunciaPersistida, ...prev.filter((item) => item.id_denuncia !== data.id_denuncia)];
+            });
+            setFeedback('Denúncia enviada com sucesso! Ela foi encaminhada para análise do administrador.');
+            setShowForm(false);
+            setConfirmOpen(false);
+            setForm(emptyForm);
+            setFotos([]);
+            idClienteEnvio.current = null;
+        } catch (error) {
+            console.error('Erro ao enviar denúncia', error);
+            setErro('Não foi possível registrar a denúncia no servidor. Verifique sua conexão e tente novamente.');
+        } finally {
+            setEnviando(false);
+            envioEmAndamento.current = false;
+        }
     };
 
     return (
@@ -235,7 +370,7 @@ export default function DenunciarPage() {
                     </Button>
                     <Typography variant="h4" sx={{ fontWeight: 700 }}>Denúncias</Typography>
                     <Typography variant="body2" color="text.secondary">
-                        Registre ocorrências ambientais e acompanhe o histórico das suas denúncias.
+                        Registre ocorrências ambientais e acompanhe o histórico das denúncias da comunidade.
                     </Typography>
                 </Box>
 
@@ -247,6 +382,11 @@ export default function DenunciarPage() {
             {feedback && (
                 <Alert severity="success" sx={{ mb: 3 }}>
                     {feedback}
+                </Alert>
+            )}
+            {erro && (
+                <Alert severity="error" sx={{ mb: 3 }}>
+                    {erro}
                 </Alert>
             )}
 
@@ -330,14 +470,14 @@ export default function DenunciarPage() {
 
                         <Box>
                             <Typography variant="subtitle2" sx={{ mb: 1 }}>Adicionar fotos</Typography>
-                            <input type="file" accept="image/*" multiple onChange={(event) => void handleFileChange(event)} />
+                            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={(event) => void handleFileChange(event)} />
                             {fotos.length > 0 && (
                                 <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap' }}>
                                     {fotos.map((foto, index) => (
                                         <Box
                                             key={`${foto}-${index}`}
                                             component="img"
-                                            src={foto}
+                                            src={urlFotoDenuncia(foto)}
                                             alt={`Foto da denúncia ${index + 1}`}
                                             sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 2, border: '1px solid #d9d9d9' }}
                                         />
@@ -347,7 +487,10 @@ export default function DenunciarPage() {
                         </Box>
 
                         <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-                            <Button variant="outlined" onClick={() => setShowForm(false)}>
+                            <Button variant="outlined" onClick={() => {
+                                idClienteEnvio.current = null;
+                                setShowForm(false);
+                            }}>
                                 Cancelar
                             </Button>
                             <Button variant="contained" color="error" onClick={() => setConfirmOpen(true)}>
@@ -403,7 +546,9 @@ export default function DenunciarPage() {
                 </DialogContent>
                 <DialogActions>
                     <Button onClick={() => setConfirmOpen(false)}>Não</Button>
-                    <Button color="error" variant="contained" onClick={handleEnviarDenuncia}>Sim</Button>
+                    <Button color="error" variant="contained" onClick={() => void handleEnviarDenuncia()} disabled={enviando}>
+                        {enviando ? 'Enviando…' : 'Sim'}
+                    </Button>
                 </DialogActions>
             </Dialog>
 

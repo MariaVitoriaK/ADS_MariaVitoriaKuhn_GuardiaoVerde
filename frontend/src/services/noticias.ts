@@ -13,9 +13,17 @@ export const fetchNoticia = async (idNoticia: number) => {
     return response.data;
 };
 
-export const createNoticia = async (dados: { titulo: string; conteudo: string; imagem?: string }) => {
-    // Envia para o backend os dados necessários para publicar uma nova notícia.
-    const response = await api.post('/noticias/', dados);
+export const createNoticia = async (dados: { titulo: string; conteudo: string; imagem?: File }) => {
+    // Envia os dados da notícia e o arquivo real em multipart/form-data.
+    const formData = new FormData();
+    formData.append('titulo', dados.titulo);
+    formData.append('conteudo', dados.conteudo);
+    formData.append('status', 'publicada');
+    if (dados.imagem) formData.append('imagem', dados.imagem);
+
+    const response = await api.post('/noticias/', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+    });
     return response.data;
 };
 

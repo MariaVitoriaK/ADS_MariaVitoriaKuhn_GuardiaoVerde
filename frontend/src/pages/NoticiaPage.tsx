@@ -38,7 +38,8 @@ interface Noticia {
 const imagemUrl = (imagem?: string | null) => {
     // Normaliza a URL da imagem da notícia para remoto ou armazenamento local da API.
     if (!imagem) return undefined;
-    return imagem.startsWith('http') ? imagem : `${api.defaults.baseURL}${imagem}`;
+    if (imagem.startsWith('http') || imagem.startsWith('data:')) return imagem;
+    return `${api.defaults.baseURL}${imagem}`;
 };
 
 export default function NoticiaPage() {

@@ -1,6 +1,6 @@
 """Modelos SQLAlchemy e enums que representam as entidades persistidas."""
 
-from sqlalchemy import Boolean, Column, Index, Integer, String, Text, DateTime, Date, Numeric, ForeignKey, Enum, func
+from sqlalchemy import Boolean, Column, Index, Integer, String, Text, DateTime, Date, Numeric, ForeignKey, Enum, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 import enum
 from app.database import Base
@@ -42,8 +42,12 @@ Index("uq_usuario_username_lower", func.lower(Usuario.username), unique=True)
 class Denuncia(Base):
     """Registro ambiental enviado pela comunidade com dados de localização."""
     __tablename__ = "denuncia"
+    __table_args__ = (
+        UniqueConstraint("id_usuario", "id_cliente", name="uq_denuncia_user_client"),
+    )
     id_denuncia = Column(Integer, primary_key=True, index=True)
     id_usuario = Column(Integer, ForeignKey("usuario.id_usuario"))
+    id_cliente = Column(String(64), nullable=True)
     titulo = Column(String)
     descricao = Column(Text)
     categoria = Column(String)
@@ -56,6 +60,17 @@ class Denuncia(Base):
     gravidade = Column(String)
     status = Column(String)
     data_registro = Column(DateTime)
+    historico = relationship(
+        "HistoricoDenuncia",
+        back_populates="denuncia",
+        order_by="HistoricoDenuncia.data_alteracao",
+    )
+    fotos = relationship(
+        "Foto",
+        foreign_keys="Foto.id_denuncia",
+        back_populates="denuncia",
+        order_by="Foto.id_foto",
+    )
 
 class HistoricoDenuncia(Base):
     """Audita todas as mudanças de status realizadas em uma denúncia."""
@@ -69,15 +84,22 @@ class HistoricoDenuncia(Base):
     nome_admin = Column(String)
     username_admin = Column(String)
     data_alteracao = Column(DateTime)
+    denuncia = relationship("Denuncia", back_populates="historico")
 
 class Foto(Base):
-    """Armazena metadados das imagens associadas às denúncias."""
+    """Armazena metadados das imagens associadas a denúncias ou notícias."""
     __tablename__ = "foto"
+    __table_args__ = (
+        UniqueConstraint("id_denuncia", "checksum", name="uq_foto_report_checksum"),
+    )
     id_foto = Column(Integer, primary_key=True, index=True)
     id_denuncia = Column(Integer, ForeignKey("denuncia.id_denuncia"), nullable=True)
+    id_noticia = Column(Integer, ForeignKey("noticia.id_noticia"), nullable=True)
     url_foto = Column(String)
+    checksum = Column(String(64), nullable=True)
     data_upload = Column(DateTime)
     descricao = Column(String)
+    denuncia = relationship("Denuncia", foreign_keys=[id_denuncia], back_populates="fotos")
 
 class Noticia(Base):
     """Publicação do feed, com autor, conteúdo e imagem opcional."""

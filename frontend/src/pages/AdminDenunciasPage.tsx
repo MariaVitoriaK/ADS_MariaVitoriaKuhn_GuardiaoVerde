@@ -1,6 +1,7 @@
 // Interface administrativa para acompanhar, atualizar e auditar denúncias.
 import { useEffect, useMemo, useState } from 'react';
 import {
+    Alert,
     Box,
     Button,
     Chip,
@@ -24,13 +25,17 @@ import { useContext } from 'react';
 import { AuthContext } from '../contexts/AuthContext';
 import {
     criaHistorico,
-    getStoredDenuncias,
-    persistDenuncias,
     statusLabels,
     type Denuncia,
     type DenunciaStatus,
 } from '../data/denuncias';
-import { getDenuncias, updateDenunciaStatus } from '../services/api';
+import api, { getDenuncias, updateDenunciaStatus } from '../services/api';
+
+const urlFotoDenuncia = (foto: string) => (
+    foto.startsWith('http') || foto.startsWith('data:')
+        ? foto
+        : `${api.defaults.baseURL}${foto}`
+);
 
 const transicoesPermitidas: Record<DenunciaStatus, DenunciaStatus[]> = {
     pendente: ['aceita', 'recusada'],
@@ -60,21 +65,25 @@ export default function AdminDenunciasPage() {
     // Lista denúncias, permite busca/filtro e registra mudanças de status pelos administradores.
     const navigate = useNavigate();
     const { user } = useContext(AuthContext);
-    const [denuncias, setDenuncias] = useState<Denuncia[]>(() => getStoredDenuncias());
+    const [denuncias, setDenuncias] = useState<Denuncia[]>([]);
+    const [erroCarregamento, setErroCarregamento] = useState('');
     const [pesquisa, setPesquisa] = useState('');
     const [statusFiltro, setStatusFiltro] = useState<'todos' | DenunciaStatus>('todos');
     const [statusDialog, setStatusDialog] = useState<{ id: number; status: DenunciaStatus; descricao: string } | null>(null);
 
     useEffect(() => {
         const carregarDenuncias = async () => {
-            // Tenta carregar dados da API e usa o armazenamento local como fallback.
+            // Usa a API como fonte de verdade para evitar reapresentar dados locais desatualizados.
             try {
                 const { data } = await getDenuncias();
                 if (Array.isArray(data)) {
                     setDenuncias(data);
+                } else {
+                    setErroCarregamento('O servidor retornou uma lista de denúncias inválida.');
                 }
-            } catch {
-                setDenuncias(getStoredDenuncias());
+            } catch (error) {
+                console.error('Erro ao carregar denúncias administrativas:', error);
+                setErroCarregamento('Não foi possível carregar as denúncias do servidor. Verifique a conexão e tente novamente.');
             }
         };
 
@@ -106,10 +115,11 @@ export default function AdminDenunciasPage() {
             await updateDenunciaStatus(id, novoStatus, observacao);
         } catch (error) {
             console.error('Erro ao atualizar status da denúncia no backend:', error);
+            return;
         }
 
         setDenuncias((prev) => {
-            const listaAtualizada = prev.map((denuncia) => {
+            return prev.map((denuncia) => {
                 if (denuncia.id_denuncia !== id) return denuncia;
                 if (!transicoesPermitidas[denuncia.status].includes(novoStatus)) return denuncia;
 
@@ -128,9 +138,6 @@ export default function AdminDenunciasPage() {
                     historico: [historicoAtual, ...denuncia.historico],
                 };
             });
-
-            persistDenuncias(listaAtualizada);
-            return listaAtualizada;
         });
     };
 
@@ -166,6 +173,12 @@ export default function AdminDenunciasPage() {
                     Voltar ao painel
                 </Button>
             </Box>
+
+            {erroCarregamento && (
+                <Alert severity="error" sx={{ mb: 3 }}>
+                    {erroCarregamento}
+                </Alert>
+            )}
 
             <Paper sx={{ p: 2, mb: 3, borderRadius: 3 }}>
                 <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: 'center', gap: 2 }}>
@@ -235,6 +248,22 @@ export default function AdminDenunciasPage() {
                         <Typography variant="body2" sx={{ mb: 2 }}>
                             <strong>Coordenadas:</strong> {denuncia.latitude}, {denuncia.longitude}
                         </Typography>
+                        {denuncia.fotos?.length > 0 && (
+                            <Box sx={{ mb: 3 }}>
+                                <Typography variant="subtitle2" sx={{ mb: 1 }}>Fotos anexadas</Typography>
+                                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                                    {denuncia.fotos.map((foto, index) => (
+                                        <Box
+                                            key={`${denuncia.id_denuncia}-${index}`}
+                                            component="img"
+                                            src={urlFotoDenuncia(foto)}
+                                            alt={`Foto da denúncia ${index + 1}`}
+                                            sx={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 2, border: '1px solid #d9d9d9' }}
+                                        />
+                                    ))}
+                                </Stack>
+                            </Box>
+                        )}
 
                         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 3 }}>
                             <Button disabled={!transicoesPermitidas[denuncia.status].includes('aceita')} variant="contained" color="success" onClick={() => abrirDialogStatus(denuncia.id_denuncia, 'aceita')}>Aceitar</Button>

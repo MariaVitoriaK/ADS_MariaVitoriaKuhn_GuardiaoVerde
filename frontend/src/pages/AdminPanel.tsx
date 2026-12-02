@@ -60,7 +60,7 @@ export default function AdminPanel() {
     const [filtroPermissao, setFiltroPermissao] = useState<'todos' | 'usuarios' | 'administradores'>('todos');
     const [cadastroAdminAberto, setCadastroAdminAberto] = useState(false);
     const [salvandoAdmin, setSalvandoAdmin] = useState(false);
-    const [novoAdmin, setNovoAdmin] = useState({ nome: 'Paulo Oliveira', username: '', email: '', senha: '' });
+    const [novoAdmin, setNovoAdmin] = useState({ nome: '', username: '', email: '', senha: '' });
 
     const usuariosFiltrados = useMemo(() => {
         // Aplica simultaneamente o texto pesquisado e o filtro de tipo de conta.
@@ -153,7 +153,7 @@ export default function AdminPanel() {
                 bloqueado_ate: data.bloqueado_ate ?? null,
                 bloqueio_duracao: null,
             }]);
-            setNovoAdmin({ nome: 'Paulo Oliveira', username: '', email: '', senha: '' });
+            setNovoAdmin({ nome: '', username: '', email: '', senha: '' });
             setCadastroAdminAberto(false);
         } catch (error) {
             console.error('Erro ao criar administrador secundário', error);
@@ -204,19 +204,13 @@ export default function AdminPanel() {
                 <DialogTitle>Cadastrar administrador secundário</DialogTitle>
                 <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '12px !important' }}>
                     {erro && <Alert severity="error">{erro}</Alert>}
-                    <FormControl size="small" fullWidth>
-                        <InputLabel id="novo-admin-nome-label">Nome</InputLabel>
-                        <Select
-                            labelId="novo-admin-nome-label"
-                            value={novoAdmin.nome}
-                            label="Nome"
-                            onChange={(event) => setNovoAdmin((prev) => ({ ...prev, nome: event.target.value }))}
-                        >
-                            {['Paulo Oliveira', 'Tomas Dias', 'Alice Torres'].map((nome) => (
-                                <MenuItem key={nome} value={nome}>{nome}</MenuItem>
-                            ))}
-                        </Select>
-                    </FormControl>
+                    <TextField
+                        required
+                        label="Nome"
+                        value={novoAdmin.nome}
+                        onChange={(event) => setNovoAdmin((prev) => ({ ...prev, nome: event.target.value }))}
+                        helperText="Digite o nome completo do administrador."
+                    />
                     <TextField
                         required
                         label="Username"
@@ -244,7 +238,7 @@ export default function AdminPanel() {
                     <Button
                         variant="contained"
                         color="success"
-                        disabled={salvandoAdmin || novoAdmin.username.trim().length < 3 || !novoAdmin.email.trim() || novoAdmin.senha.length < 8}
+                        disabled={salvandoAdmin || !novoAdmin.nome.trim() || novoAdmin.username.trim().length < 3 || !novoAdmin.email.trim() || novoAdmin.senha.length < 8}
                         onClick={() => void handleCriarAdmin()}
                     >
                         {salvandoAdmin ? 'Salvando…' : 'Criar administrador'}

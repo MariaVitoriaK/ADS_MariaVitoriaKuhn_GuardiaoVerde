@@ -1,15 +1,25 @@
 """Endpoints de consulta e interação com o feed de notícias."""
 
+from pathlib import Path
+from uuid import uuid4
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.schemas.noticia import ComentarioCreate, NoticiaCreate, NoticiaOut
-from app.models.models import Comentario, Curtida, Noticia, Usuario
+from app.schemas.noticia import ComentarioCreate, NoticiaOut
+from app.models.models import Comentario, Curtida, Foto, Noticia, Usuario
 from app.core.security import get_current_active_user, get_current_admin_user
 
 router = APIRouter(prefix="/noticias", tags=["Notícias"])
+NOTICIA_UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads" / "noticias"
+MAX_NOTICIA_IMAGE_SIZE = 10 * 1024 * 1024
+NOTICIA_IMAGE_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
 
 def serializar_noticia(noticia, total_curtidas, total_comentarios, curtida_pelo_usuario, comentarios=None):
     """Monta a representação pública da notícia e suas contagens sociais."""
@@ -126,17 +136,39 @@ def obter_noticia(
     )
 
 @router.post("/", response_model=NoticiaOut)
-def criar_noticia(
-    noticia: NoticiaCreate,
+async def criar_noticia(
+    titulo: str = Form(...),
+    conteudo: str = Form(...),
+    status: str = Form("publicada"),
+    imagem: UploadFile | None = File(None),
     db: Session = Depends(get_db),
     admin=Depends(get_current_admin_user),
 ):
     """Permite que um administrador publique notícia com imagem opcional."""
+    titulo = titulo.strip()
+    conteudo = conteudo.strip()
+    if not titulo:
+        raise HTTPException(status_code=422, detail="O título da notícia é obrigatório.")
+    if not conteudo:
+        raise HTTPException(status_code=422, detail="O conteúdo da notícia é obrigatório.")
+
+    conteudo_imagem = None
+    extensao = None
+    if imagem is not None:
+        extensao = NOTICIA_IMAGE_TYPES.get(imagem.content_type or "")
+        if extensao is None:
+            raise HTTPException(status_code=415, detail="Formato de imagem não suportado.")
+        conteudo_imagem = await imagem.read(MAX_NOTICIA_IMAGE_SIZE + 1)
+        if not conteudo_imagem:
+            raise HTTPException(status_code=400, detail="O arquivo enviado está vazio.")
+        if len(conteudo_imagem) > MAX_NOTICIA_IMAGE_SIZE:
+            raise HTTPException(status_code=413, detail="A imagem deve ter no máximo 10 MB.")
+
     nova_noticia = Noticia(
-        titulo=noticia.titulo,
-        conteudo=noticia.conteudo,
-        imagem=noticia.imagem,
-        status=noticia.status,
+        titulo=titulo,
+        conteudo=conteudo,
+        imagem=None,
+        status=status,
         id_usuario=admin.id_usuario,
         autor_nome=admin.nome,
         autor_username=admin.username,
@@ -145,6 +177,25 @@ def criar_noticia(
     db.add(nova_noticia)
     db.commit()
     db.refresh(nova_noticia)
+
+    if conteudo_imagem is not None:
+        NOTICIA_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        nome_arquivo = f"{uuid4().hex}{extensao}"
+        caminho_arquivo = NOTICIA_UPLOAD_DIR / nome_arquivo
+        caminho_arquivo.write_bytes(conteudo_imagem)
+
+        url_imagem = f"/uploads/noticias/{nome_arquivo}"
+        nova_noticia.imagem = url_imagem
+        db.add(nova_noticia)
+        db.add(Foto(
+            id_noticia=nova_noticia.id_noticia,
+            url_foto=url_imagem,
+            data_upload=datetime.utcnow(),
+            descricao=f"Imagem da notícia: {nova_noticia.titulo}",
+        ))
+        db.commit()
+        db.refresh(nova_noticia)
+
     return serializar_noticia(nova_noticia, 0, 0, False)
 
 @router.post("/{id_noticia}/curtir")

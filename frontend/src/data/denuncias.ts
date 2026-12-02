@@ -15,6 +15,7 @@ export interface HistoricoDenuncia {
 export interface Denuncia {
     id_denuncia: number;
     id_usuario: number;
+    id_cliente?: string | null;
     email_usuario?: string;
     email_verificado?: boolean;
     titulo: string;

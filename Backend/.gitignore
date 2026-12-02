@@ -17,3 +17,6 @@ __pycache__/
 # Banco de dados local
 *.db
 *.sqlite3
+
+
+uploads/

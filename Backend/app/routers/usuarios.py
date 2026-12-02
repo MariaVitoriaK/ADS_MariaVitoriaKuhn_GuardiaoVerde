@@ -100,6 +100,8 @@ def criar_administrador_secundario(
         raise HTTPException(status_code=403, detail="Apenas o administrador principal pode criar administradores.")
 
     nome = dados.nome.strip()
+    if not nome:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="O nome do administrador é obrigatório.")
     if db.query(Usuario).filter(
         func.lower(Usuario.nome) == nome.lower(),
         Usuario.tipo_usuario == TipoUsuario.administrador,

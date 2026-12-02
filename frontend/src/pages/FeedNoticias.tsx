@@ -26,7 +26,8 @@ interface Noticia {
 const imagemUrl = (imagem?: string | null) => {
     // Converte caminhos relativos da API em URLs completas para exibição no navegador.
     if (!imagem) return undefined;
-    return imagem.startsWith('http') ? imagem : `${api.defaults.baseURL}${imagem}`;
+    if (imagem.startsWith('http') || imagem.startsWith('data:')) return imagem;
+    return `${api.defaults.baseURL}${imagem}`;
 };
 
 export default function FeedNoticias({ isAdmin = false }: { isAdmin?: boolean }) {
@@ -37,7 +38,7 @@ export default function FeedNoticias({ isAdmin = false }: { isAdmin?: boolean })
     const [curtidasEmAndamento, setCurtidasEmAndamento] = useState<number[]>([]);
     const [formAberto, setFormAberto] = useState(false);
     const [salvandoNoticia, setSalvandoNoticia] = useState(false);
-    const [novaNoticia, setNovaNoticia] = useState({ titulo: '', conteudo: '', imagem: '' });
+    const [novaNoticia, setNovaNoticia] = useState({ titulo: '', conteudo: '', imagem: '', arquivoImagem: null as File | null });
 
     const handleArquivoImagem = (event: ChangeEvent<HTMLInputElement>) => {
         // Seleciona uma imagem, gera sua pré-visualização local e permite publicar junto da notícia.
@@ -47,7 +48,7 @@ export default function FeedNoticias({ isAdmin = false }: { isAdmin?: boolean })
         const reader = new FileReader();
         reader.onload = () => {
             const imagemDataUrl = String(reader.result ?? '');
-            setNovaNoticia((atual) => ({ ...atual, imagem: imagemDataUrl }));
+            setNovaNoticia((atual) => ({ ...atual, imagem: imagemDataUrl, arquivoImagem: arquivo }));
         };
         reader.readAsDataURL(arquivo);
     };
@@ -106,11 +107,11 @@ export default function FeedNoticias({ isAdmin = false }: { isAdmin?: boolean })
             const noticiaCriada = await createNoticia({
                 titulo: novaNoticia.titulo.trim(),
                 conteudo: novaNoticia.conteudo.trim(),
-                imagem: novaNoticia.imagem.trim() || undefined,
+                imagem: novaNoticia.arquivoImagem ?? undefined,
             });
 
             setNoticias((anteriores) => [noticiaCriada, ...anteriores]);
-            setNovaNoticia({ titulo: '', conteudo: '', imagem: '' });
+            setNovaNoticia({ titulo: '', conteudo: '', imagem: '', arquivoImagem: null });
             setFormAberto(false);
         } catch (error) {
             console.error('Erro ao criar notícia', error);

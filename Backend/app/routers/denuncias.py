@@ -1,17 +1,97 @@
 """Endpoints do ciclo de vida das denúncias e de suas mudanças de status."""
 
+import base64
+import binascii
+import hashlib
+import re
 import secrets
 from datetime import datetime, timedelta
+from pathlib import Path
+from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import get_current_active_user, get_current_admin_user
 from app.database import get_db
-from app.models.models import Denuncia, HistoricoDenuncia, Usuario
+from app.models.models import Denuncia, Foto, HistoricoDenuncia, Usuario
 from app.services.email_service import send_email_verification_email, send_report_status_email
 
 router = APIRouter(prefix="/denuncias", tags=["Denúncias"])
+DENUNCIA_UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads" / "denuncias"
+MAX_FOTOS_DENUNCIA = 5
+MAX_TAMANHO_FOTO = 5 * 1024 * 1024
+MAX_TAMANHO_FOTOS = 15 * 1024 * 1024
+FORMATOS_FOTO = {
+    "image/jpeg": (".jpg", lambda conteudo: conteudo.startswith(b"\xff\xd8\xff")),
+    "image/png": (".png", lambda conteudo: conteudo.startswith(b"\x89PNG\r\n\x1a\n")),
+    "image/webp": (".webp", lambda conteudo: conteudo.startswith(b"RIFF") and conteudo[8:12] == b"WEBP"),
+    "image/gif": (".gif", lambda conteudo: conteudo.startswith((b"GIF87a", b"GIF89a"))),
+}
+
+
+def decodificar_fotos(fotos: object) -> list[tuple[bytes, str]]:
+    """Valida Data URLs e decodifica imagens dentro dos limites aceitos."""
+    if fotos is None:
+        return []
+    if not isinstance(fotos, list) or len(fotos) > MAX_FOTOS_DENUNCIA:
+        raise HTTPException(status_code=422, detail="Envie no máximo cinco fotos por denúncia.")
+
+    decodificadas = []
+    tamanho_total = 0
+    for foto in fotos:
+        if not isinstance(foto, str):
+            raise HTTPException(status_code=422, detail="Uma das fotos enviadas é inválida.")
+        correspondencia = re.fullmatch(
+            r"data:(image/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+={0,2})",
+            foto,
+        )
+        if correspondencia is None:
+            raise HTTPException(status_code=422, detail="Formato de foto não suportado.")
+        tipo_mime, dados_base64 = correspondencia.groups()
+        try:
+            conteudo = base64.b64decode(dados_base64, validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise HTTPException(status_code=422, detail="Uma das fotos está corrompida.") from error
+
+        extensao, validar_assinatura = FORMATOS_FOTO[tipo_mime]
+        if not conteudo or len(conteudo) > MAX_TAMANHO_FOTO or not validar_assinatura(conteudo):
+            raise HTTPException(status_code=422, detail="Uma das fotos é inválida ou excede 5 MB.")
+        tamanho_total += len(conteudo)
+        if tamanho_total > MAX_TAMANHO_FOTOS:
+            raise HTTPException(status_code=422, detail="O tamanho total das fotos excede 15 MB.")
+        decodificadas.append((conteudo, extensao))
+    return decodificadas
+
+
+def salvar_fotos_denuncia(
+    db: Session,
+    denuncia: Denuncia,
+    fotos: list[tuple[bytes, str]],
+) -> list[Path]:
+    """Grava imagens novas e cria seus registros sem repetir o mesmo conteúdo."""
+    checksums_existentes = {foto.checksum for foto in denuncia.fotos if foto.checksum}
+    arquivos_criados = []
+    for conteudo, extensao in fotos:
+        checksum = hashlib.sha256(conteudo).hexdigest()
+        if checksum in checksums_existentes:
+            continue
+
+        DENUNCIA_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        nome_arquivo = f"{uuid4().hex}{extensao}"
+        caminho_arquivo = DENUNCIA_UPLOAD_DIR / nome_arquivo
+        caminho_arquivo.write_bytes(conteudo)
+        arquivos_criados.append(caminho_arquivo)
+        db.add(Foto(
+            id_denuncia=denuncia.id_denuncia,
+            url_foto=f"/uploads/denuncias/{nome_arquivo}",
+            checksum=checksum,
+            data_upload=datetime.utcnow(),
+            descricao=f"Foto da denúncia: {denuncia.titulo}",
+        ))
+        checksums_existentes.add(checksum)
+    return arquivos_criados
 
 
 def validar_status_denuncia(status: str) -> str:
@@ -53,6 +133,7 @@ def serializar_denuncia(denuncia: Denuncia) -> dict:
     return {
         "id_denuncia": denuncia.id_denuncia,
         "id_usuario": denuncia.id_usuario,
+        "id_cliente": denuncia.id_cliente,
         "titulo": denuncia.titulo,
         "descricao": denuncia.descricao,
         "categoria": denuncia.categoria,
@@ -66,6 +147,7 @@ def serializar_denuncia(denuncia: Denuncia) -> dict:
         "status": (denuncia.status or "pendente").strip().lower(),
         "data_registro": denuncia.data_registro,
         "historico": historico,
+        "fotos": [foto.url_foto for foto in denuncia.fotos],
     }
 
 
@@ -108,14 +190,81 @@ def criar_denuncia(
     estado = (dados.get("estado") or "").strip()
     gravidade = (dados.get("gravidade") or "media").strip().lower()
     data_ocorrencia = dados.get("data_ocorrencia") or datetime.utcnow().date().isoformat()
+    id_cliente = dados.get("id_cliente")
+
+    if id_cliente is not None and (
+        not isinstance(id_cliente, str)
+        or re.fullmatch(r"[A-Za-z0-9_-]{1,64}", id_cliente) is None
+    ):
+        raise HTTPException(status_code=422, detail="Identificador da denúncia inválido.")
+
+    if id_cliente:
+        existente = db.query(Denuncia).filter_by(
+            id_usuario=current_user.id_usuario,
+            id_cliente=id_cliente,
+        ).first()
+        if existente:
+            return serializar_denuncia(existente)
 
     if not titulo:
         raise HTTPException(status_code=400, detail="O título da denúncia é obrigatório.")
     if not descricao:
         raise HTTPException(status_code=400, detail="A descrição da denúncia é obrigatória.")
 
+    fotos_decodificadas = decodificar_fotos(dados.get("fotos"))
+    data_ocorrencia_normalizada = (
+        datetime.fromisoformat(str(data_ocorrencia)).date()
+        if isinstance(data_ocorrencia, str)
+        else data_ocorrencia
+    )
+
+    # Registros gravados pelo frontend antigo não tinham chave de idempotência.
+    # Usa os campos da denúncia para anexar fotos/migrar chave sem criar outra linha.
+    if id_cliente and id_cliente.startswith("legado-"):
+        denuncia_legada = (
+            db.query(Denuncia)
+            .filter(
+                Denuncia.id_usuario == current_user.id_usuario,
+                Denuncia.titulo == titulo,
+                Denuncia.descricao == descricao,
+                Denuncia.categoria == categoria,
+                Denuncia.localizacao == (dados.get("localizacao") or "Local não informado"),
+                Denuncia.cidade == (cidade or "Cidade não informada"),
+                Denuncia.estado == (estado or "SP"),
+                Denuncia.data_ocorrencia == data_ocorrencia_normalizada,
+            )
+            .order_by(Denuncia.id_denuncia.desc())
+            .first()
+        )
+        if denuncia_legada and denuncia_legada.id_cliente in (None, id_cliente):
+            arquivos_criados = []
+            if denuncia_legada.id_cliente is None:
+                denuncia_legada.id_cliente = id_cliente
+            try:
+                arquivos_criados = salvar_fotos_denuncia(db, denuncia_legada, fotos_decodificadas)
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                for caminho_arquivo in arquivos_criados:
+                    caminho_arquivo.unlink(missing_ok=True)
+                existente = db.query(Denuncia).filter_by(
+                    id_usuario=current_user.id_usuario,
+                    id_cliente=id_cliente,
+                ).first()
+                if existente:
+                    return serializar_denuncia(existente)
+                raise
+            except Exception:
+                db.rollback()
+                for caminho_arquivo in arquivos_criados:
+                    caminho_arquivo.unlink(missing_ok=True)
+                raise
+            db.refresh(denuncia_legada)
+            return serializar_denuncia(denuncia_legada)
+
     nova_denuncia = Denuncia(
         id_usuario=current_user.id_usuario,
+        id_cliente=id_cliente,
         titulo=titulo,
         descricao=descricao,
         categoria=categoria,
@@ -124,25 +273,45 @@ def criar_denuncia(
         estado=estado or "SP",
         latitude=dados.get("latitude"),
         longitude=dados.get("longitude"),
-        data_ocorrencia=datetime.fromisoformat(str(data_ocorrencia)).date() if isinstance(data_ocorrencia, str) else data_ocorrencia,
+        data_ocorrencia=data_ocorrencia_normalizada,
         gravidade=gravidade,
         status="pendente",
         data_registro=datetime.utcnow(),
     )
     db.add(nova_denuncia)
-    db.commit()
-    db.refresh(nova_denuncia)
+    arquivos_criados: list[Path] = []
+    try:
+        db.flush()
+        arquivos_criados = salvar_fotos_denuncia(db, nova_denuncia, fotos_decodificadas)
 
-    historico_inicial = HistoricoDenuncia(
-        id_denuncia=nova_denuncia.id_denuncia,
-        id_usuario=current_user.id_usuario,
-        status_anterior="pendente",
-        novo_status="pendente",
-        observacao="Denúncia registrada e encaminhada para o administrador.",
-        data_alteracao=datetime.utcnow(),
-    )
-    db.add(historico_inicial)
-    db.commit()
+        db.add(HistoricoDenuncia(
+            id_denuncia=nova_denuncia.id_denuncia,
+            id_usuario=current_user.id_usuario,
+            status_anterior="pendente",
+            novo_status="pendente",
+            observacao="Denúncia registrada e encaminhada para o administrador.",
+            data_alteracao=datetime.utcnow(),
+        ))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        for caminho_arquivo in arquivos_criados:
+            caminho_arquivo.unlink(missing_ok=True)
+        if id_cliente:
+            existente = db.query(Denuncia).filter_by(
+                id_usuario=current_user.id_usuario,
+                id_cliente=id_cliente,
+            ).first()
+            if existente:
+                return serializar_denuncia(existente)
+        raise
+    except Exception:
+        db.rollback()
+        for caminho_arquivo in arquivos_criados:
+            caminho_arquivo.unlink(missing_ok=True)
+        raise
+
+    db.refresh(nova_denuncia)
     return serializar_denuncia(nova_denuncia)
 
 
